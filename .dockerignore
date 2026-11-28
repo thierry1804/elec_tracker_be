@@ -1,0 +1,17 @@
+.git
+.env.local
+.env.local.php
+.env.*.local
+.env.prod
+.env.test
+.phpunit.cache
+phpunit.dist.xml
+/var
+/vendor
+/tests
+/deploy
+*.pem
+README.md
+docker-compose.yml
+Dockerfile
+/cloudflared

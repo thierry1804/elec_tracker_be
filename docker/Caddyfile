@@ -1,0 +1,25 @@
+{
+	admin off
+	auto_https off
+	frankenphp
+}
+
+:8080 {
+	root * /app/public
+	encode zstd gzip
+
+	@import path /import
+	request_body @import {
+		max_size 5MB
+	}
+	@other not path /import
+	request_body @other {
+		max_size 64KB
+	}
+
+	header -Server
+
+	php_server {
+		file_server off
+	}
+}

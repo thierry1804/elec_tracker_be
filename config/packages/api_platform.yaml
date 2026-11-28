@@ -1,0 +1,20 @@
+api_platform:
+    title: ElecTracker API
+    version: 1.0.0
+    formats:
+        jsonld: ['application/ld+json']
+        json: ['application/json']
+    serializer:
+        hydra_prefix: true
+    exception_to_status:
+        Symfony\Component\Serializer\Exception\UnexpectedValueException: 422
+        Symfony\Component\Serializer\Exception\NotNormalizableValueException: 422
+    defaults:
+        stateless: true
+        pagination_enabled: false
+        normalization_context:
+            skip_null_values: false
+        denormalization_context:
+            collect_denormalization_errors: true
+        cache_headers:
+            vary: ['Content-Type', 'Authorization', 'Origin']

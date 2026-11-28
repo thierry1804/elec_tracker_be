@@ -1,0 +1,16 @@
+security:
+    providers:
+        app_users:
+            entity:
+                class: App\Entity\User
+                property: googleSub
+    firewalls:
+        main:
+            pattern: ^/
+            stateless: true
+            provider: app_users
+            custom_authenticators:
+                - App\Security\SessionAuthenticator
+    access_control:
+        - { path: ^/auth/google$, roles: PUBLIC_ACCESS, methods: [POST] }
+        - { path: ^/, roles: ROLE_USER }

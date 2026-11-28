@@ -1,0 +1,52 @@
+services:
+  api:
+    build: .
+    image: elec-api:latest
+    container_name: elec-api
+    restart: unless-stopped
+    env_file: .env.prod
+    extra_hosts:
+      - "d.haythi.mg:host-gateway"
+    volumes:
+      - ./ca-electracker.pem:/run/secrets/ca-electracker.pem:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "php", "-r", "$$c=stream_context_create(['http'=>['ignore_errors'=>true]]);@file_get_contents('http://127.0.0.1:8080/',false,$$c);exit(str_contains($$http_response_header[0]??'','401')?0:1);"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  cloudflared:
+    image: cloudflare/cloudflared:2025.11.1
+    container_name: elec-api-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    depends_on:
+      - api
+      - web
+    volumes:
+      - ./cloudflared:/etc/cloudflared:ro
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  web:
+    # Sert le dist/ construit en local et envoyé dans ../electracker-front (voir Dockerfile.static du front).
+    build:
+      context: ../electracker-front
+      dockerfile: Dockerfile.static
+    image: electracker-web:latest
+    container_name: electracker-web
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 50
