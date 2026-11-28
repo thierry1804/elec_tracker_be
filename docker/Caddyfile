@@ -12,7 +12,11 @@
 	request_body @import {
 		max_size 5MB
 	}
-	@other not path /import
+	@photo path /ai/meter-reading
+	request_body @photo {
+		max_size 4MB
+	}
+	@other not path /import /ai/meter-reading
 	request_body @other {
 		max_size 64KB
 	}

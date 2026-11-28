@@ -8,11 +8,14 @@ services:
         exclude:
             - '../src/Entity/'
             - '../src/Import/Import*.php'
+            - '../src/Ai/MeterReading.php'
+            - '../src/Ai/MeterReadingFailed.php'
             - '../src/Kernel.php'
 
     App\Import\ImportService: ~
 
     App\Auth\GoogleIdTokenVerifierInterface: '@App\Auth\GoogleIdTokenVerifier'
+    App\Ai\MeterReaderInterface: '@App\Ai\AnthropicMeterReader'
 
 when@test:
     services:
@@ -20,3 +23,5 @@ when@test:
             tags: ['doctrine.middleware']
         App\Tests\Auth\FakeGoogleIdTokenVerifier: ~
         App\Auth\GoogleIdTokenVerifierInterface: '@App\Tests\Auth\FakeGoogleIdTokenVerifier'
+        App\Tests\Ai\FakeMeterReader: ~
+        App\Ai\MeterReaderInterface: '@App\Tests\Ai\FakeMeterReader'

@@ -94,3 +94,14 @@ SQLite (`var/test.db`, recréée à chaque test). Les tests couvrent le contrat,
 ## Déploiement
 
 Voir `Dockerfile` et `docker-compose.yml` : l'API tourne dans un conteneur FrankenPHP (non-root, sans capabilities), exposée par un tunnel `cloudflared`. Les secrets sont dans `.env.prod` sur le serveur, jamais dans l'image.
+
+## Lecture de l'index par IA
+
+`POST /ai/meter-reading` envoie la photo (base64, 3 Mo max) à l'API Claude avec la clé de l'utilisateur, puis la jette.
+
+- `GET/PUT /ai/config` : `enabled`, `apiKey` (`null` ou `""` la supprime), `model`. La clé est chiffrée en base (libsodium, dérivée de `APP_SECRET`) et n'est jamais renvoyée (seuls les 4 derniers caractères).
+- `GET /ai/usage` : totaux (mois, depuis le début) et derniers appels avec jetons et coût en USD.
+- Chaque appel, réussi ou non, est tracé dans `ai_call`. Le coût est estimé d'après `src/Ai/AiPricing.php` (à tenir à jour avec la grille Anthropic).
+- `AI_MAX_CALLS_PER_DAY` (défaut 100) plafonne les lectures par utilisateur et par jour.
+- Changer `APP_SECRET` rend les clés enregistrées illisibles : les ressaisir.
+- Migration `Version20261130000000` (tables `user_ai_config`, `ai_call`).
