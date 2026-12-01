@@ -60,7 +60,9 @@ final class AuthController
 
         $repo = $this->em->getRepository(User::class);
         $user = $repo->findOneBy(['googleSub' => $identity->sub]);
+        $created = false;
         if (null === $user) {
+            $created = true;
             if (null !== $repo->findOneBy(['email' => $identity->email])) {
                 return $this->problem(Response::HTTP_FORBIDDEN, 'Cet email est déjà associé à un autre compte Google.');
             }
@@ -78,7 +80,7 @@ final class AuthController
 
         ['token' => $token, 'expiresAt' => $expiresAt] = $this->sessions->create($user);
 
-        $response = new JsonResponse(['email' => $user->getEmail()]);
+        $response = new JsonResponse(['email' => $user->getEmail(), 'created' => $created]);
         $response->headers->setCookie($this->cookie($token, $expiresAt));
 
         return $response;

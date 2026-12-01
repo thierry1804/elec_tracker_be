@@ -38,6 +38,17 @@ final class AuthTest extends ApiTestCase
         self::assertSame(200, $this->code());
     }
 
+    public function testLaReponseIndiqueSiLeCompteVientDEtreCree(): void
+    {
+        $first = $this->login('ok:sub-bob@example.com:bob@example.com');
+        self::assertSame(200, $this->code(), $this->rawBody());
+        self::assertTrue($first['created']);
+
+        $second = $this->login('ok:sub-bob@example.com:bob@example.com');
+        self::assertSame(200, $this->code());
+        self::assertFalse($second['created']);
+    }
+
     public function testLeJetonDeSessionNEstPasStockeEnClair(): void
     {
         $this->login('ok:sub-alice@example.com:alice@example.com');
