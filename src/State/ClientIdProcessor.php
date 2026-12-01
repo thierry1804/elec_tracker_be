@@ -6,13 +6,17 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use ApiPlatform\State\ProcessorInterface;
+use App\Billing\PlanPolicy;
+use App\Entity\Compteur;
 use App\Entity\OwnedInterface;
 use App\Entity\User;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
@@ -26,6 +30,7 @@ final class ClientIdProcessor implements ProcessorInterface
         private readonly ProcessorInterface $persistProcessor,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
+        private readonly PlanPolicy $plans,
     ) {
     }
 
@@ -40,6 +45,9 @@ final class ClientIdProcessor implements ProcessorInterface
         if ($operation instanceof Post) {
             if (null !== $this->em->getRepository($data::class)->findOneBy(['user' => $user, 'id' => $data->getId()])) {
                 throw new ConflictHttpException('Un enregistrement avec cet id existe déjà.');
+            }
+            if ($data instanceof Compteur && 0 === $this->plans->compteursLeft($user)) {
+                throw new HttpException(Response::HTTP_PAYMENT_REQUIRED, sprintf('Le plan gratuit est limité à %d compteur. Passez au premium pour en ajouter.', PlanPolicy::FREE_MAX_COMPTEURS));
             }
             $data->setUser($user);
         }

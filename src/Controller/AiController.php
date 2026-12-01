@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Ai\AiKeyCipher;
 use App\Ai\AiPricing;
 use App\Ai\MeterReaderInterface;
+use App\Billing\PlanPolicy;
 use App\Ai\MeterReadingFailed;
 use App\Entity\AiCall;
 use App\Entity\User;
@@ -34,6 +35,7 @@ final class AiController
         private readonly MeterReaderInterface $reader,
         #[Autowire('%env(int:AI_MAX_CALLS_PER_DAY)%')]
         private readonly int $maxCallsPerDay,
+        private readonly PlanPolicy $plans,
     ) {
     }
 
@@ -128,6 +130,10 @@ final class AiController
         }
         $previous = \is_array($data) && isset($data['previousIndex']) && is_numeric($data['previousIndex']) ? (float) $data['previousIndex'] : null;
 
+        $monthly = $this->plans->limits($user)['aiPerMonth'];
+        if (null !== $monthly && $this->plans->aiCallsThisMonth($user) >= $monthly) {
+            return $this->problem(402, 'ai_quota', sprintf('Vos %d lectures gratuites du mois sont utilisées. Passez au premium pour des lectures illimitées.', $monthly));
+        }
         if ($this->callsToday($user) >= $this->maxCallsPerDay) {
             return $this->problem(429, 'daily_limit', sprintf('Limite de %d lectures par jour atteinte.', $this->maxCallsPerDay));
         }
@@ -192,6 +198,8 @@ final class AiController
             ),
             'dailyLimit' => $this->maxCallsPerDay,
             'usedToday' => $this->callsToday($user),
+            'monthlyLimit' => $this->plans->limits($user)['aiPerMonth'],
+            'usedThisMonth' => $this->plans->aiCallsThisMonth($user),
         ];
     }
 

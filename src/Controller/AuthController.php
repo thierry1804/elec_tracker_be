@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Auth\GoogleIdTokenVerifierInterface;
 use App\Auth\InvalidGoogleToken;
 use App\Auth\SessionManager;
+use App\Billing\PlanPolicy;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -26,6 +27,11 @@ final class AuthController
         private readonly array $allowedEmails,
         #[Autowire('%env(bool:SESSION_COOKIE_SECURE)%')]
         private readonly bool $cookieSecure,
+        private readonly PlanPolicy $plans,
+        #[Autowire('%env(csv:ADMIN_EMAILS)%')]
+        private readonly array $adminEmails = [],
+        #[Autowire('%env(bool:OPEN_SIGNUP)%')]
+        private readonly bool $openSignup = false,
     ) {
     }
 
@@ -44,8 +50,11 @@ final class AuthController
             return $this->problem(Response::HTTP_UNAUTHORIZED, 'Jeton Google invalide.');
         }
 
-        $allowed = array_map(static fn (string $e) => mb_strtolower(trim($e)), $this->allowedEmails);
-        if (!\in_array($identity->email, $allowed, true)) {
+        $normalize = static fn (array $list) => array_values(array_filter(array_map(static fn (string $e) => mb_strtolower(trim($e)), $list)));
+        $allowed = $normalize($this->allowedEmails);
+        $isAdmin = \in_array($identity->email, $normalize($this->adminEmails), true);
+        $invited = $isAdmin || \in_array($identity->email, $allowed, true);
+        if (!$invited && !$this->openSignup) {
             return $this->problem(Response::HTTP_FORBIDDEN, "Ce compte n'est pas autorisé.");
         }
 
@@ -56,10 +65,15 @@ final class AuthController
                 return $this->problem(Response::HTTP_FORBIDDEN, 'Cet email est déjà associé à un autre compte Google.');
             }
             $user = new User($identity->sub, $identity->email);
+            // Un compte invité (liste blanche) garde l'accès complet ; une inscription ouverte démarre en gratuit.
+            if ($invited) {
+                $user->setPlan(User::PLAN_PREMIUM, null);
+            }
             $this->em->persist($user);
         } elseif ($user->getEmail() !== $identity->email) {
             $user->setEmail($identity->email);
         }
+        $user->setAdmin($isAdmin);
         $this->em->flush();
 
         ['token' => $token, 'expiresAt' => $expiresAt] = $this->sessions->create($user);
@@ -73,7 +87,7 @@ final class AuthController
     #[Route('/auth/me', methods: ['GET'])]
     public function me(#[CurrentUser] User $user): Response
     {
-        return new JsonResponse(['email' => $user->getEmail()]);
+        return new JsonResponse(['email' => $user->getEmail(), 'isAdmin' => $user->isAdmin()] + $this->plans->summary($user));
     }
 
     #[Route('/auth/logout', methods: ['POST'])]

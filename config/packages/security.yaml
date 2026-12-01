@@ -13,4 +13,5 @@ security:
                 - App\Security\SessionAuthenticator
     access_control:
         - { path: ^/auth/google$, roles: PUBLIC_ACCESS, methods: [POST] }
+        - { path: ^/admin, roles: ROLE_ADMIN }
         - { path: ^/, roles: ROLE_USER }

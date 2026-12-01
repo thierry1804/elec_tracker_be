@@ -37,6 +37,8 @@ abstract class ApiTestCase extends WebTestCase
         $user = $em->getRepository(User::class)->findOneBy(['email' => $email]);
         if (null === $user) {
             $user = new User('sub-'.$email, $email);
+            // Comptes de test en premium : les anciens tests ne doivent pas rencontrer les limites du plan gratuit.
+            $user->setPlan(User::PLAN_PREMIUM, null);
             $em->persist($user);
             $em->flush();
         }
