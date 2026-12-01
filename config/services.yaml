@@ -16,6 +16,7 @@ services:
 
     App\Auth\GoogleIdTokenVerifierInterface: '@App\Auth\GoogleIdTokenVerifier'
     App\Ai\MeterReaderInterface: '@App\Ai\AnthropicMeterReader'
+    App\Mail\MailSenderInterface: '@App\Mail\ResendMailSender'
 
 when@test:
     services:
@@ -25,3 +26,5 @@ when@test:
         App\Auth\GoogleIdTokenVerifierInterface: '@App\Tests\Auth\FakeGoogleIdTokenVerifier'
         App\Tests\Ai\FakeMeterReader: ~
         App\Ai\MeterReaderInterface: '@App\Tests\Ai\FakeMeterReader'
+        App\Tests\Mail\FakeMailSender: ~
+        App\Mail\MailSenderInterface: '@App\Tests\Mail\FakeMailSender'

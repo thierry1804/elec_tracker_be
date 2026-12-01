@@ -7,6 +7,7 @@ use App\Entity\AiCall;
 use App\Entity\Compteur;
 use App\Entity\PaymentRequest;
 use App\Entity\User;
+use App\Mail\BillingNotifier;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -20,6 +21,7 @@ final class AdminController
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly PlanPolicy $plans,
+        private readonly BillingNotifier $notifier,
     ) {
     }
 
@@ -148,6 +150,8 @@ final class AdminController
                 $this->plans->extend($pay->getUser(), $pay->getMonths());
             }
         });
+
+        $this->notifier->decided($pay);
 
         return new JsonResponse($pay->toArray(true));
     }

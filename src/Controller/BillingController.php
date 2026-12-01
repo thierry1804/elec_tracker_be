@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Billing\PlanPolicy;
 use App\Entity\PaymentRequest;
 use App\Entity\User;
+use App\Mail\BillingNotifier;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -21,6 +22,7 @@ final class BillingController
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly PlanPolicy $plans,
+        private readonly BillingNotifier $notifier,
         #[Autowire('%env(PAYMENT_INSTRUCTIONS)%')]
         private readonly string $instructions,
     ) {
@@ -65,6 +67,7 @@ final class BillingController
         $pay = new PaymentRequest($user, $months, $this->plans->priceFor($months), $method, $reference);
         $this->em->persist($pay);
         $this->em->flush();
+        $this->notifier->newRequest($pay);
 
         return new JsonResponse($pay->toArray(), Response::HTTP_CREATED);
     }
