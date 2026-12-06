@@ -66,6 +66,18 @@ class Parametres
     #[Assert\Choice(choices: Compteur::MODES, message: 'modePrincipal doit être "prepaye" ou "postpaye".')]
     private string $modePrincipal = 'prepaye';
 
+    /** Adresse (https) de la page JIRAMA où envoyer l'index. */
+    #[ORM\Column(name: 'jirama_url', length: 255, nullable: true)]
+    private ?string $jiramaUrl = null;
+
+    /** Premier jour du mois (1 à 28) de la fenêtre d'envoi. */
+    #[ORM\Column(name: 'jirama_jour_debut', type: Types::SMALLINT, nullable: true)]
+    private ?int $jiramaJourDebut = null;
+
+    /** Dernier jour du mois (1 à 28) de la fenêtre d'envoi. */
+    #[ORM\Column(name: 'jirama_jour_fin', type: Types::SMALLINT, nullable: true)]
+    private ?int $jiramaJourFin = null;
+
     #[Assert\Callback]
     public function validate(ExecutionContextInterface $context): void
     {
@@ -73,6 +85,22 @@ class Parametres
             if (null !== $value && !is_finite($value)) {
                 $context->buildViolation('Doit être un nombre fini.')->atPath($field)->addViolation();
             }
+        }
+
+        if (null !== $this->jiramaUrl) {
+            $scheme = parse_url($this->jiramaUrl, PHP_URL_SCHEME);
+            if (\strlen($this->jiramaUrl) > 255 || !\is_string($scheme) || 'https' !== strtolower($scheme) || false === filter_var($this->jiramaUrl, FILTER_VALIDATE_URL)) {
+                $context->buildViolation('jiramaUrl doit être une adresse https valide (255 caractères au plus).')->atPath('jiramaUrl')->addViolation();
+            }
+        }
+
+        foreach (['jiramaJourDebut' => $this->jiramaJourDebut, 'jiramaJourFin' => $this->jiramaJourFin] as $field => $value) {
+            if (null !== $value && ($value < 1 || $value > 28)) {
+                $context->buildViolation($field.' doit être un jour entre 1 et 28.')->atPath($field)->addViolation();
+            }
+        }
+        if (null !== $this->jiramaJourDebut && null !== $this->jiramaJourFin && $this->jiramaJourDebut > $this->jiramaJourFin) {
+            $context->buildViolation('jiramaJourDebut doit être inférieur ou égal à jiramaJourFin.')->atPath('jiramaJourDebut')->addViolation();
         }
 
         foreach ($this->evenementsParMois ?? [] as $key => $value) {
@@ -196,6 +224,42 @@ class Parametres
     public function setModePrincipal(string $modePrincipal): static
     {
         $this->modePrincipal = $modePrincipal;
+
+        return $this;
+    }
+
+    public function getJiramaUrl(): ?string
+    {
+        return $this->jiramaUrl;
+    }
+
+    public function setJiramaUrl(?string $jiramaUrl): static
+    {
+        $this->jiramaUrl = $jiramaUrl;
+
+        return $this;
+    }
+
+    public function getJiramaJourDebut(): ?int
+    {
+        return $this->jiramaJourDebut;
+    }
+
+    public function setJiramaJourDebut(?int $jiramaJourDebut): static
+    {
+        $this->jiramaJourDebut = $jiramaJourDebut;
+
+        return $this;
+    }
+
+    public function getJiramaJourFin(): ?int
+    {
+        return $this->jiramaJourFin;
+    }
+
+    public function setJiramaJourFin(?int $jiramaJourFin): static
+    {
+        $this->jiramaJourFin = $jiramaJourFin;
 
         return $this;
     }
