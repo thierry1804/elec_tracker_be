@@ -88,8 +88,15 @@ class Parametres
         }
 
         if (null !== $this->jiramaUrl) {
-            $scheme = parse_url($this->jiramaUrl, PHP_URL_SCHEME);
-            if (\strlen($this->jiramaUrl) > 255 || !\is_string($scheme) || 'https' !== strtolower($scheme) || false === filter_var($this->jiramaUrl, FILTER_VALIDATE_URL)) {
+            $parts = parse_url($this->jiramaUrl);
+            if (
+                \strlen($this->jiramaUrl) > 255
+                || !\is_array($parts)
+                || 'https' !== strtolower($parts['scheme'] ?? '')
+                || '' === ($parts['host'] ?? '')
+                || isset($parts['user']) || isset($parts['pass'])
+                || false === filter_var($this->jiramaUrl, FILTER_VALIDATE_URL)
+            ) {
                 $context->buildViolation('jiramaUrl doit être une adresse https valide (255 caractères au plus).')->atPath('jiramaUrl')->addViolation();
             }
         }

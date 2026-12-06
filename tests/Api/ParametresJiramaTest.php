@@ -61,6 +61,10 @@ final class ParametresJiramaTest extends ApiTestCase
         yield 'ftp' => [['jiramaUrl' => 'ftp://exemple.mg/x']];
         yield 'relative' => [['jiramaUrl' => 'exemple.mg/index']];
         yield 'trop longue' => [['jiramaUrl' => 'https://exemple.mg/'.str_repeat('a', 250)]];
+        yield 'https sans hôte' => [['jiramaUrl' => 'https:///']];
+        yield 'espace' => [['jiramaUrl' => 'https://a b']];
+        yield 'userinfo' => [['jiramaUrl' => 'https://user:pass@exemple.mg/index']];
+        yield 'user seul' => [['jiramaUrl' => 'https://user@exemple.mg/index']];
         yield 'début 0' => [['jiramaJourDebut' => 0]];
         yield 'début 29' => [['jiramaJourDebut' => 29]];
         yield 'fin 0' => [['jiramaJourFin' => 0]];
@@ -74,6 +78,32 @@ final class ParametresJiramaTest extends ApiTestCase
         foreach ([['jiramaJourDebut' => 5], ['jiramaJourFin' => 28], ['jiramaJourDebut' => 20, 'jiramaJourFin' => 20]] as $o) {
             $this->request('PUT', '/parametres/1', $this->payload($o));
             self::assertSame(200, $this->code(), $this->rawBody());
+        }
+    }
+
+    public function testUnSchemaEnMajusculesEstAccepte(): void
+    {
+        $this->createCompteur();
+        $this->request('PUT', '/parametres/1', $this->payload(['jiramaUrl' => 'HTTPS://exemple.mg/index']));
+        self::assertSame(200, $this->code(), $this->rawBody());
+    }
+
+    public function testUnAncienClientQuiOmetLesCleSJiramaNeLesEffacePas(): void
+    {
+        $this->createCompteur();
+        $set = ['jiramaUrl' => 'https://exemple.mg/index', 'jiramaJourDebut' => 18, 'jiramaJourFin' => 22];
+        $this->request('PUT', '/parametres/1', $this->payload($set));
+        self::assertSame(200, $this->code(), $this->rawBody());
+
+        $old = $this->payload(['budgetMensuelAr' => 90000]);
+        unset($old['jiramaUrl'], $old['jiramaJourDebut'], $old['jiramaJourFin']);
+        $this->request('PUT', '/parametres/1', $old);
+        self::assertSame(200, $this->code(), $this->rawBody());
+
+        $got = $this->request('GET', '/parametres/1');
+        self::assertEquals(90000, $got['budgetMensuelAr']);
+        foreach ($set as $k => $v) {
+            self::assertSame($v, $got[$k], $k);
         }
     }
 }
