@@ -67,6 +67,9 @@ class Releve implements OwnedInterface
     #[ORM\Column(name: 'from_achat', type: Types::BOOLEAN, options: ['default' => 0])]
     private bool $fromAchat = false;
 
+    #[ORM\Column(name: 'sent_to_jirama_at', type: 'utc_datetime_ms', nullable: true)]
+    private ?\DateTimeImmutable $envoyeJiramaLe = null;
+
     #[Assert\Callback]
     public function validateFinite(ExecutionContextInterface $context): void
     {
@@ -150,6 +153,18 @@ class Releve implements OwnedInterface
     public function setFromAchat(bool $fromAchat): static
     {
         $this->fromAchat = $fromAchat;
+
+        return $this;
+    }
+
+    public function getEnvoyeJiramaLe(): ?\DateTimeImmutable
+    {
+        return $this->envoyeJiramaLe;
+    }
+
+    public function setEnvoyeJiramaLe(?\DateTimeImmutable $envoyeJiramaLe): static
+    {
+        $this->envoyeJiramaLe = $envoyeJiramaLe;
 
         return $this;
     }
