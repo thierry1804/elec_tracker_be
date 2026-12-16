@@ -6,6 +6,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use ApiPlatform\State\ProcessorInterface;
+use App\Account\AccountContext;
 use App\Billing\PlanPolicy;
 use App\Entity\Compteur;
 use App\Entity\OwnedInterface;
@@ -21,7 +22,7 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
  * Identifiants fournis par le client, uniques par utilisateur :
- * 409 si déjà pris (POST), 422 si le corps contredit l'URL (PUT). Le propriétaire est toujours l'utilisateur connecté.
+ * 409 si déjà pris (POST), 422 si le corps contredit l'URL (PUT). Le propriétaire est le compte de l'utilisateur connecté (celui de son propriétaire s'il est opérateur).
  */
 final class ClientIdProcessor implements ProcessorInterface
 {
@@ -31,6 +32,7 @@ final class ClientIdProcessor implements ProcessorInterface
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly PlanPolicy $plans,
+        private readonly AccountContext $account,
     ) {
     }
 
@@ -41,6 +43,7 @@ final class ClientIdProcessor implements ProcessorInterface
         if (!$user instanceof User) {
             throw new \LogicException('Utilisateur requis.');
         }
+        $user = $this->account->ownerFor($user);
 
         if ($operation instanceof Post) {
             if (null !== $this->em->getRepository($data::class)->findOneBy(['user' => $user, 'id' => $data->getId()])) {

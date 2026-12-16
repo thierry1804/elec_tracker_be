@@ -4,6 +4,7 @@ namespace App\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
+use App\Account\AccountContext;
 use App\Entity\Parametres;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -18,6 +19,7 @@ final class ParametresProvider implements ProviderInterface
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
+        private readonly AccountContext $account,
     ) {
     }
 
@@ -27,6 +29,8 @@ final class ParametresProvider implements ProviderInterface
         if (!$user instanceof User || 1 !== (int) ($uriVariables['id'] ?? 0)) {
             return null;
         }
+
+        $user = $this->account->ownerFor($user);
 
         return $this->em->getRepository(Parametres::class)->findOneBy(['user' => $user]) ?? new Parametres($user);
     }
