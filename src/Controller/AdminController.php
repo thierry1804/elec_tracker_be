@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Billing\PlanPolicy;
+use App\Entity\AccountMember;
 use App\Entity\AiCall;
 use App\Entity\Compteur;
 use App\Entity\PaymentRequest;
@@ -32,14 +33,17 @@ final class AdminController
         $monthStart = new \DateTimeImmutable('first day of this month 00:00:00', new \DateTimeZone('UTC'));
         $scalar = fn (string $dql, array $params = []) => $this->em->createQuery($dql)->setParameters($params)->getSingleScalarResult();
 
-        $users = (int) $scalar('SELECT COUNT(u.id) FROM '.User::class.' u');
-        $premium = (int) $scalar('SELECT COUNT(u.id) FROM '.User::class.' u WHERE u.plan = :p AND (u.planUntil IS NULL OR u.planUntil > :now)', ['p' => User::PLAN_PREMIUM, 'now' => $now]);
+        // Un opérateur invité saisit les données d'un autre compte : ce n'est pas un abonné, on le compte à part.
+        $notOperator = 'u.id NOT IN (SELECT IDENTITY(op.member) FROM '.AccountMember::class." op WHERE op.status = 'active' AND op.member IS NOT NULL)";
+        $users = (int) $scalar('SELECT COUNT(u.id) FROM '.User::class.' u WHERE '.$notOperator);
+        $operators = (int) $scalar('SELECT COUNT(m.id) FROM '.AccountMember::class.' m WHERE m.status = :a AND m.member IS NOT NULL', ['a' => AccountMember::ACTIVE]);
+        $premium = (int) $scalar('SELECT COUNT(u.id) FROM '.User::class.' u WHERE '.$notOperator.' AND u.plan = :p AND (u.planUntil IS NULL OR u.planUntil > :now)', ['p' => User::PLAN_PREMIUM, 'now' => $now]);
         $ai = $this->em->createQuery('SELECT COUNT(c.id) AS n, COALESCE(SUM(c.costUsd), 0) AS cost FROM '.AiCall::class.' c WHERE c.createdAt >= :s')
             ->setParameter('s', $monthStart)->getSingleResult();
 
         return new JsonResponse([
             'users' => ['total' => $users, 'premium' => $premium, 'free' => $users - $premium,
-                'newThisMonth' => (int) $scalar('SELECT COUNT(u.id) FROM '.User::class.' u WHERE u.createdAt >= :s', ['s' => $monthStart])],
+                'newThisMonth' => (int) $scalar('SELECT COUNT(u.id) FROM '.User::class.' u WHERE '.$notOperator.' AND u.createdAt >= :s', ['s' => $monthStart]), 'operators' => $operators],
             'compteurs' => (int) $scalar('SELECT COUNT(c.pk) FROM '.Compteur::class.' c'),
             'payments' => [
                 'pending' => (int) $scalar('SELECT COUNT(r.id) FROM '.PaymentRequest::class.' r WHERE r.status = :s', ['s' => PaymentRequest::PENDING]),
@@ -71,7 +75,9 @@ final class AdminController
         $total = (int) (clone $qb)->select('COUNT(u.id)')->resetDQLPart('orderBy')->getQuery()->getSingleScalarResult();
         $items = $qb->setFirstResult($offset)->setMaxResults($limit)->getQuery()->getResult();
 
-        return new JsonResponse(['total' => $total, 'items' => array_map(fn (User $u) => $this->userArray($u), $items)]);
+        $links = $this->links($items);
+
+        return new JsonResponse(['total' => $total, 'items' => array_map(fn (User $u) => $this->userArray($u, $links[$u->getId()]), $items)]);
     }
 
     #[Route('/admin/users/{id}', requirements: ['id' => '\d+'], methods: ['GET'])]
@@ -83,7 +89,7 @@ final class AdminController
         }
         $payments = $this->em->getRepository(PaymentRequest::class)->findBy(['user' => $user], ['id' => 'DESC'], 50);
 
-        return new JsonResponse($this->userArray($user) + ['payments' => array_map(static fn (PaymentRequest $r) => $r->toArray(), $payments)]);
+        return new JsonResponse($this->userArray($user, $this->links([$user])[$user->getId()]) + ['payments' => array_map(static fn (PaymentRequest $r) => $r->toArray(), $payments)]);
     }
 
     /** Fixe le plan d'un compte : { plan: free|premium, months?: int } (months absent = premium sans échéance). */
@@ -113,7 +119,7 @@ final class AdminController
         }
         $this->em->flush();
 
-        return new JsonResponse($this->userArray($user));
+        return new JsonResponse($this->userArray($user, $this->links([$user])[$user->getId()]));
     }
 
     #[Route('/admin/payments', methods: ['GET'])]
@@ -172,14 +178,47 @@ final class AdminController
     }
 
     /** @return array<string, mixed> */
-    private function userArray(User $u): array
+    private function userArray(User $u, array $links = ['operator' => null, 'ownerEmail' => null]): array
     {
-        return [
+        return $links + [
             'id' => $u->getId(),
             'email' => $u->getEmail(),
             'createdAt' => $u->getCreatedAt()->format(\DATE_ATOM),
             'isAdmin' => $u->isAdmin(),
         ] + $this->plans->summary($u);
+    }
+
+    /**
+     * Liens de partage des comptes donnés, en une requête : `operator` (invité en attente ou actif d'un propriétaire)
+     * et `ownerEmail` (propriétaire d'un opérateur actif).
+     *
+     * @param list<User> $users
+     *
+     * @return array<int, array{operator: ?array{email: string, status: string}, ownerEmail: ?string}>
+     */
+    private function links(array $users): array
+    {
+        $out = [];
+        foreach ($users as $u) {
+            $out[$u->getId()] = ['operator' => null, 'ownerEmail' => null];
+        }
+        if ([] === $out) {
+            return $out;
+        }
+        $rows = $this->em->createQuery('SELECT m, o FROM '.AccountMember::class.' m JOIN m.owner o WHERE m.status <> :r AND (o.id IN (:ids) OR IDENTITY(m.member) IN (:ids))')
+            ->setParameters(['r' => AccountMember::REVOKED, 'ids' => array_keys($out)])->getResult();
+        foreach ($rows as $m) {
+            $ownerId = $m->getOwner()->getId();
+            if (isset($out[$ownerId])) {
+                $out[$ownerId]['operator'] = ['email' => $m->getEmail(), 'status' => $m->getStatus()];
+            }
+            $memberId = $m->getMember()?->getId();
+            if (null !== $memberId && isset($out[$memberId]) && AccountMember::ACTIVE === $m->getStatus()) {
+                $out[$memberId]['ownerEmail'] = $m->getOwner()->getEmail();
+            }
+        }
+
+        return $out;
     }
 
     private function problem(int $status, string $code, string $detail): JsonResponse
