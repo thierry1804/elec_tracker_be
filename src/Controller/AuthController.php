@@ -2,10 +2,12 @@
 
 namespace App\Controller;
 
+use App\Account\AccountContext;
 use App\Auth\GoogleIdTokenVerifierInterface;
 use App\Auth\InvalidGoogleToken;
 use App\Auth\SessionManager;
 use App\Billing\PlanPolicy;
+use App\Entity\AccountMember;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -28,6 +30,7 @@ final class AuthController
         #[Autowire('%env(bool:SESSION_COOKIE_SECURE)%')]
         private readonly bool $cookieSecure,
         private readonly PlanPolicy $plans,
+        private readonly AccountContext $account,
         #[Autowire('%env(csv:ADMIN_EMAILS)%')]
         private readonly array $adminEmails = [],
         #[Autowire('%env(bool:OPEN_SIGNUP)%')]
@@ -54,7 +57,8 @@ final class AuthController
         $allowed = $normalize($this->allowedEmails);
         $isAdmin = \in_array($identity->email, $normalize($this->adminEmails), true);
         $invited = $isAdmin || \in_array($identity->email, $allowed, true);
-        if (!$invited && !$this->openSignup) {
+        // Une invitation d'opérateur ouverte laisse entrer, mais n'offre aucun premium propre.
+        if (!$invited && !$this->openSignup && !$this->hasOpenInvitation($identity->email)) {
             return $this->problem(Response::HTTP_FORBIDDEN, "Ce compte n'est pas autorisé.");
         }
 
@@ -89,7 +93,24 @@ final class AuthController
     #[Route('/auth/me', methods: ['GET'])]
     public function me(#[CurrentUser] User $user): Response
     {
-        return new JsonResponse(['email' => $user->getEmail(), 'isAdmin' => $user->isAdmin()] + $this->plans->summary($user));
+        // Opérateur : plan, limites et usage sont ceux du propriétaire dont il saisit les données.
+        $owner = $this->account->ownerFor($user);
+        $operator = $this->account->isOperator($user);
+
+        return new JsonResponse([
+            'email' => $user->getEmail(),
+            'isAdmin' => $user->isAdmin(),
+            'role' => $operator ? 'operator' : 'owner',
+            'ownerEmail' => $operator ? $owner->getEmail() : null,
+        ] + $this->plans->summary($owner));
+    }
+
+    private function hasOpenInvitation(string $email): bool
+    {
+        // En attente et non expirée (première connexion), ou déjà acceptée (reconnexion après expiration de la session).
+        return (int) $this->em->createQuery('SELECT COUNT(m.id) FROM '.AccountMember::class.' m WHERE m.email = :e AND ((m.status = :pending AND m.expiresAt > :now) OR m.status = :active)')
+            ->setParameters(['e' => mb_strtolower($email), 'pending' => AccountMember::PENDING, 'active' => AccountMember::ACTIVE, 'now' => new \DateTimeImmutable()])
+            ->getSingleScalarResult() > 0;
     }
 
     #[Route('/auth/logout', methods: ['POST'])]
