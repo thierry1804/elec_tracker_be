@@ -14,11 +14,6 @@ final class MailTest extends ApiTestCase
         FakeMailSender::reset();
     }
 
-    private function em(): \Doctrine\ORM\EntityManagerInterface
-    {
-        return static::getContainer()->get('doctrine.orm.entity_manager');
-    }
-
     private function actAsFree(string $email = 'client@example.com'): void
     {
         $this->actAs($email);

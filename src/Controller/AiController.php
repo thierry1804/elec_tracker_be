@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Account\AccountContext;
 use App\Ai\AiKeyCipher;
 use App\Ai\AiPricing;
 use App\Ai\MeterReaderInterface;
@@ -37,13 +38,20 @@ final class AiController
         #[Autowire('%env(int:AI_MAX_CALLS_PER_DAY)%')]
         private readonly int $maxCallsPerDay,
         private readonly PlanPolicy $plans,
+        private readonly AccountContext $account,
     ) {
     }
 
+    /** Un opérateur lit l'état IA du propriétaire (activée ou non, clé présente) sans jamais voir la fin de la clé. */
     #[Route('/ai/config', methods: ['GET'])]
     public function config(#[CurrentUser] User $user): Response
     {
-        return new JsonResponse($this->configPayload($user));
+        $payload = $this->configPayload($this->account->ownerFor($user));
+        if ($this->account->isOperator($user)) {
+            $payload['keyHint'] = null;
+        }
+
+        return new JsonResponse($payload);
     }
 
     #[IsGranted('OWNER_ONLY')]
@@ -90,6 +98,7 @@ final class AiController
         return new JsonResponse($this->configPayload($user));
     }
 
+    #[IsGranted('OWNER_ONLY')]
     #[Route('/ai/usage', methods: ['GET'])]
     public function usage(Request $request, #[CurrentUser] User $user): Response
     {
@@ -109,6 +118,8 @@ final class AiController
     #[Route('/ai/meter-reading', methods: ['POST'])]
     public function reading(Request $request, #[CurrentUser] User $user): Response
     {
+        // Lecture imputée au propriétaire : sa clé, son quota mensuel, son plafond journalier, son journal.
+        $user = $this->account->ownerFor($user);
         $config = $this->em->getRepository(UserAiConfig::class)->findOneBy(['user' => $user]);
         if (null === $config || !$config->isEnabled()) {
             return $this->problem(403, 'ai_disabled', "La lecture par IA est désactivée dans les paramètres.");

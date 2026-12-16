@@ -8,11 +8,6 @@ use App\Tests\Ai\FakeMeterReader;
 /** Plans gratuit / premium : limites appliquées par le serveur, état du compte, facturation manuelle et API admin. */
 final class PlanTest extends ApiTestCase
 {
-    private function em(): \Doctrine\ORM\EntityManagerInterface
-    {
-        return static::getContainer()->get('doctrine.orm.entity_manager');
-    }
-
     private function actAsFree(string $email = 'free@example.com'): void
     {
         $this->actAs($email);

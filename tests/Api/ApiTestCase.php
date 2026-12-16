@@ -3,6 +3,7 @@
 namespace App\Tests\Api;
 
 use App\Auth\SessionManager;
+use App\Entity\AccountMember;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
@@ -47,6 +48,26 @@ abstract class ApiTestCase extends WebTestCase
 
         $this->client->getCookieJar()->clear();
         $this->client->getCookieJar()->set(new Cookie(SessionManager::COOKIE, $token, null, '/', 'localhost'));
+    }
+
+    protected function em(): EntityManagerInterface
+    {
+        return static::getContainer()->get('doctrine.orm.entity_manager');
+    }
+
+    /** Fait de $operator un opérateur actif du compte de $owner (comptes créés au besoin). Reste connecté en tant que $owner. */
+    protected function linkOperator(string $owner = 'alice@example.com', string $operator = 'op@example.com'): void
+    {
+        $this->actAs($operator);
+        $this->actAs($owner);
+        $em = $this->em();
+        $o = $em->getRepository(User::class)->findOneBy(['email' => $owner]);
+        $op = $em->getRepository(User::class)->findOneBy(['email' => $operator]);
+        $m = new AccountMember($o, $operator, new \DateTimeImmutable('+7 days'));
+        $m->setMember($op)->setStatus(AccountMember::ACTIVE);
+        $em->persist($m);
+        $em->flush();
+        $em->clear();
     }
 
     protected function anonymous(): void

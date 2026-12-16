@@ -6,15 +6,9 @@ use App\Account\AccountContext;
 use App\Entity\AccountMember;
 use App\Entity\User;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
-use Doctrine\ORM\EntityManagerInterface;
 
 final class AccountTest extends ApiTestCase
 {
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get('doctrine.orm.entity_manager');
-    }
-
     private function user(string $email, bool $premium = true): User
     {
         $em = $this->em();

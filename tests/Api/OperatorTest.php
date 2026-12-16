@@ -4,30 +4,9 @@ namespace App\Tests\Api;
 
 use App\Entity\AccountMember;
 use App\Entity\User;
-use Doctrine\ORM\EntityManagerInterface;
 
 final class OperatorTest extends ApiTestCase
 {
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get('doctrine.orm.entity_manager');
-    }
-
-    /** Alice (propriétaire) invite op@ ; l'appartenance est active. Reste connecté en tant qu'alice. */
-    private function linkOperator(string $owner = 'alice@example.com', string $operator = 'op@example.com'): void
-    {
-        $this->actAs($operator);
-        $this->actAs($owner);
-        $em = $this->em();
-        $o = $em->getRepository(User::class)->findOneBy(['email' => $owner]);
-        $op = $em->getRepository(User::class)->findOneBy(['email' => $operator]);
-        $m = new AccountMember($o, $operator, new \DateTimeImmutable('+7 days'));
-        $m->setMember($op)->setStatus(AccountMember::ACTIVE);
-        $em->persist($m);
-        $em->flush();
-        $em->clear();
-    }
-
     private function seedAlice(): void
     {
         $this->actAs('alice@example.com');

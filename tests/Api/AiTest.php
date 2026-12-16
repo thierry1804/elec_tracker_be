@@ -256,6 +256,52 @@ final class AiTest extends ApiTestCase
         self::assertSame(403, $this->code());
     }
 
+    public function testOperateurLitAvecLaCleEtLeQuotaDuProprietaire(): void
+    {
+        $this->enable();
+        $this->linkOperator();
+        $this->actAs('op@example.com');
+
+        $r = $this->read();
+        self::assertSame(200, $this->code(), $this->rawBody());
+        self::assertNotEmpty($r['candidates']);
+        self::assertSame(1, FakeMeterReader::$calls);
+
+        $this->actAs('alice@example.com');
+        $u = $this->request('GET', '/ai/usage');
+        self::assertSame(1, $u['totals']['all']['calls'], "l'appel de l'opérateur est imputé au propriétaire");
+        $this->actAs('op@example.com');
+        $this->request('GET', '/ai/usage');
+        self::assertSame(403, $this->code(), 'journal des coûts réservé au propriétaire');
+    }
+
+    public function testOperateurLitLEtatSansIndiceDeCle(): void
+    {
+        $this->enable();
+        $this->linkOperator();
+        $this->actAs('op@example.com');
+
+        $c = $this->request('GET', '/ai/config');
+        self::assertSame(200, $this->code());
+        self::assertTrue($c['enabled']);
+        self::assertTrue($c['hasKey']);
+        self::assertNull($c['keyHint'], "l'opérateur ne voit pas la fin de la clé");
+    }
+
+    public function testQuotaJournalierPartageAvecLeProprietaire(): void
+    {
+        $this->enable();
+        $this->linkOperator();
+        for ($i = 0; $i < 4; ++$i) {
+            $this->actAs($i % 2 ? 'alice@example.com' : 'op@example.com');
+            $this->read();
+            self::assertSame(200, $this->code(), $this->rawBody());
+        }
+        $this->actAs('op@example.com');
+        $this->read();
+        self::assertSame(429, $this->code(), 'AI_MAX_CALLS_PER_DAY=4 est compté sur le propriétaire');
+    }
+
     public function testLaPhotoNEstJamaisStockee(): void
     {
         $this->enable();
