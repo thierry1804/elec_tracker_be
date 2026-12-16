@@ -18,7 +18,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 #[ApiResource(
     operations: [
         new Get(uriTemplate: '/parametres/{id}', provider: ParametresProvider::class),
-        new Put(uriTemplate: '/parametres/{id}', provider: ParametresProvider::class, extraProperties: ['standard_put' => false]),
+        new Put(uriTemplate: '/parametres/{id}', provider: ParametresProvider::class, extraProperties: ['standard_put' => false], security: "is_granted('OWNER_ONLY')"),
     ],
 )]
 class Parametres

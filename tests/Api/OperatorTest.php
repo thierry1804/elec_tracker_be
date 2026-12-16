@@ -82,6 +82,74 @@ final class OperatorTest extends ApiTestCase
         self::assertSame('Maison Alice', $list['hydra:member'][0]['nom']);
     }
 
+    public function testOperatorCannotWriteCompteursNorParametres(): void
+    {
+        $this->seedAlice();
+        $this->linkOperator();
+        $this->actAs('op@example.com');
+
+        $this->request('POST', '/compteurs', ['id' => 'second', 'nom' => 'Autre', 'mode' => 'prepaye']);
+        self::assertSame(403, $this->code());
+        $this->request('PUT', '/compteurs/principal', ['id' => 'principal', 'nom' => 'Renommé', 'mode' => 'prepaye']);
+        self::assertSame(403, $this->code());
+        $this->request('DELETE', '/compteurs/principal');
+        self::assertSame(403, $this->code());
+        $this->request('PUT', '/parametres/1', ['budgetMensuelAr' => 1, 'uniteAffichage' => 'ar', 'arrondiMontant' => 'entier', 'periodeGraphiques' => '30', 'modePrincipal' => 'prepaye']);
+        self::assertSame(403, $this->code());
+
+        $this->request('GET', '/parametres/1');
+        self::assertSame(200, $this->code(), 'la lecture des paramètres reste permise');
+
+        $this->actAs('alice@example.com');
+        $c = $this->request('GET', '/compteurs/principal');
+        self::assertSame('Maison Alice', $c['nom']);
+    }
+
+    public function testOperatorCanEditAndDeleteReleveAndAchat(): void
+    {
+        $this->seedAlice();
+        $this->linkOperator();
+        $this->actAs('op@example.com');
+
+        $this->request('PUT', '/achats/a1', $this->achatPayload('a1'));
+        self::assertSame(200, $this->code(), $this->rawBody());
+        $this->request('DELETE', '/achats/a1');
+        self::assertSame(204, $this->code());
+        $this->request('DELETE', '/releves/r1');
+        self::assertSame(204, $this->code());
+    }
+
+    public function testOperatorCannotUseOwnerOnlyEndpoints(): void
+    {
+        $this->seedAlice();
+        $this->linkOperator();
+        $this->actAs('op@example.com');
+
+        $this->request('PUT', '/ai/config', ['model' => 'x']);
+        self::assertSame(403, $this->code());
+        $this->request('GET', '/billing');
+        self::assertSame(403, $this->code());
+        $this->request('POST', '/billing/requests', ['months' => 1, 'method' => 'mvola', 'reference' => 'ABC']);
+        self::assertSame(403, $this->code());
+        $this->import(['compteurs' => [], 'achats' => [], 'releves' => []]);
+        self::assertSame(403, $this->code());
+    }
+
+    public function testFormerOperatorWhoseAccessIsCutIsOwnerOfHisOwnSpace(): void
+    {
+        $this->seedAlice();
+        $this->linkOperator();
+        $em = $this->em();
+        $em->getRepository(User::class)->findOneBy(['email' => 'alice@example.com'])->setPlan(User::PLAN_FREE, null);
+        $em->flush();
+        $em->clear();
+
+        $this->actAs('op@example.com');
+        $this->createCompteur('mien', 'Mon compteur');
+        $this->request('GET', '/billing');
+        self::assertSame(200, $this->code(), "accès coupé : plus restreint comme opérateur");
+    }
+
     public function testOwnerWithoutOperatorIsUnchanged(): void
     {
         $this->seedAlice();

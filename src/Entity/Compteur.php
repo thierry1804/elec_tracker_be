@@ -21,9 +21,9 @@ use Symfony\Component\Validator\Constraints as Assert;
     operations: [
         new GetCollection(),
         new Get(),
-        new Post(processor: ClientIdProcessor::class),
-        new Put(processor: ClientIdProcessor::class, extraProperties: ['standard_put' => false]),
-        new Delete(),
+        new Post(processor: ClientIdProcessor::class, security: "is_granted('OWNER_ONLY')"),
+        new Put(processor: ClientIdProcessor::class, extraProperties: ['standard_put' => false], security: "is_granted('OWNER_ONLY')"),
+        new Delete(security: "is_granted('OWNER_ONLY')"),
     ],
     paginationEnabled: false,
 )]

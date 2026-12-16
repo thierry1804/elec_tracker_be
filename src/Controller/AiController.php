@@ -17,6 +17,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * Lecture de l'index d'un compteur par IA : réglages par utilisateur (clé chiffrée en base), lecture, journal des coûts.
@@ -45,6 +46,7 @@ final class AiController
         return new JsonResponse($this->configPayload($user));
     }
 
+    #[IsGranted('OWNER_ONLY')]
     #[Route('/ai/config', methods: ['PUT'])]
     public function saveConfig(Request $request, #[CurrentUser] User $user): Response
     {
