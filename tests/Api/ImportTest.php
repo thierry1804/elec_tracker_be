@@ -147,4 +147,43 @@ final class ImportTest extends ApiTestCase
         self::assertSame(200, $this->code(), $this->rawBody());
         self::assertSame(0, $out['created']['compteurs']);
     }
+
+    public function testImporteLeRattachement(): void
+    {
+        // L'enfant est listé avant son parent.
+        $out = $this->import(['compteurs' => [
+            ['id' => 'enfant', 'nom' => 'Studio', 'mode' => 'postpaye', 'parentId' => 'principal'],
+            ['id' => 'principal', 'nom' => 'Maison', 'mode' => 'postpaye'],
+        ]]);
+        self::assertSame(200, $this->code(), $this->rawBody());
+        self::assertSame(2, $out['created']['compteurs']);
+        self::assertSame('/compteurs/principal', $this->request('GET', '/compteurs/enfant')['parent']);
+
+        // Le principal peut aussi être un compteur déjà enregistré ; un compteur ignoré n'est pas modifié.
+        $this->import(['compteurs' => [
+            ['id' => 'enfant', 'nom' => 'Studio', 'mode' => 'postpaye'],
+            ['id' => 'enfant2', 'nom' => 'Atelier', 'mode' => 'postpaye', 'parentId' => 'principal'],
+        ]]);
+        self::assertSame(200, $this->code(), $this->rawBody());
+        self::assertSame('/compteurs/principal', $this->request('GET', '/compteurs/enfant')['parent']);
+        self::assertSame('/compteurs/principal', $this->request('GET', '/compteurs/enfant2')['parent']);
+    }
+
+    public function testRattachementInvalide(): void
+    {
+        $c = static fn (string $id, ?string $parentId = null, string $mode = 'postpaye') => ['id' => $id, 'nom' => $id, 'mode' => $mode, 'parentId' => $parentId];
+        $cases = [
+            'parent inconnu' => [[$c('a', 'absent')], 'compteurs[0].parentId'],
+            'lui-même' => [[$c('a', 'a')], 'compteurs[0].parentId'],
+            'deux niveaux' => [[$c('a', 'b'), $c('b', 'c'), $c('c')], 'compteurs[0].parentId'],
+            'principal prépayé' => [[$c('a', 'b'), $c('b', null, 'prepaye')], 'compteurs[0].parentId'],
+            'divisionnaire prépayé' => [[$c('a'), $c('b', 'a', 'prepaye')], 'compteurs[1].parentId'],
+        ];
+        foreach ($cases as $name => [$compteurs, $path]) {
+            $out = $this->import(['compteurs' => $compteurs]);
+            self::assertSame(422, $this->code(), $name.' : '.$this->rawBody());
+            self::assertContains($path, array_column($out['violations'], 'propertyPath'), $name);
+            self::assertSame([], $this->request('GET', '/compteurs')['hydra:member'], $name);
+        }
+    }
 }

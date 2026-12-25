@@ -2,6 +2,7 @@
 
 namespace App\Import;
 
+use App\Compteur\Rattachement;
 use App\Entity\Achat;
 use App\Entity\Compteur;
 use App\Entity\Parametres;
@@ -52,6 +53,8 @@ final class ImportService
         /** @var list<object> $toPersist */
         $toPersist = [];
         $compteursByClientId = $existing[Compteur::class];
+        /** @var array<int, array{Compteur, ?string}> $nouveaux compteurs créés et parent demandé, par position dans la requête */
+        $nouveaux = [];
 
         foreach ($request->compteurs as $i => $dto) {
             $path = sprintf('compteurs[%d]', $i);
@@ -66,6 +69,7 @@ final class ImportService
                 $compteur = (new Compteur())->setUser($user)->setId($dto->id)->setNom($dto->nom)->setMode($dto->mode);
                 array_push($violations, ...$this->validate($compteur, $path));
                 $toPersist[] = $compteur;
+                $nouveaux[$i] = [$compteur, $dto->parentId];
                 $compteursByClientId[$dto->id] = $compteur;
                 ++$created['compteurs'];
             } else {
@@ -101,6 +105,9 @@ final class ImportService
             }
         }
 
+        // Second passage : un principal peut être listé après ses divisionnaires.
+        array_push($violations, ...$this->rattacher($nouveaux, $compteursByClientId));
+
         // Les paramètres ne sont importés que si l'utilisateur n'en a pas encore enregistré.
         if (null !== $request->parametres) {
             if (null !== $this->em->getRepository(Parametres::class)->findOneBy(['user' => $user])) {
@@ -131,6 +138,40 @@ final class ImportService
         });
 
         return ['created' => $created, 'skipped' => $skipped];
+    }
+
+    /**
+     * @param array<int, array{Compteur, ?string}> $nouveaux
+     * @param array<string, Compteur>              $compteurs par id client
+     *
+     * @return list<array{propertyPath: string, message: string}>
+     */
+    private function rattacher(array $nouveaux, array $compteurs): array
+    {
+        $out = [];
+        // Un compteur pas encore enregistré n'a de divisionnaires que parmi ceux de la requête.
+        $principaux = new \SplObjectStorage();
+        foreach ($nouveaux as $i => [$compteur, $parentId]) {
+            if (null === $parentId) {
+                continue;
+            }
+            $parent = $compteurs[$parentId] ?? null;
+            if (null === $parent) {
+                $out[] = ['propertyPath' => sprintf('compteurs[%d].parentId', $i), 'message' => 'Compteur principal introuvable.'];
+                continue;
+            }
+            $compteur->setParent($parent);
+            $principaux[$parent] = true;
+        }
+
+        // Les règles ne se vérifient qu'une fois tous les liens posés.
+        foreach ($nouveaux as $i => [$compteur]) {
+            if (null !== $erreur = Rattachement::erreur($compteur, isset($principaux[$compteur]))) {
+                $out[] = ['propertyPath' => sprintf('compteurs[%d].parentId', $i), 'message' => $erreur];
+            }
+        }
+
+        return $out;
     }
 
     /** @return list<array{propertyPath: string, message: string}> */

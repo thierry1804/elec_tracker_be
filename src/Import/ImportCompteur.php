@@ -16,6 +16,7 @@ final class ImportCompteur
         /** @var list<ImportReleve> */
         #[Assert\Valid]
         public readonly array $releves = [],
+        public readonly ?string $parentId = null,
     ) {
     }
 }

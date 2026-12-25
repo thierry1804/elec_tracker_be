@@ -58,6 +58,7 @@ Le front envoie ses requêtes avec `credentials: 'include'`. Seul le hash du jet
 Toutes les routes exigent la session. Réponses en `application/ld+json`. Dates en UTC (`2026-11-28T09:00:00.000Z`).
 
 - `/compteurs`, `/achats`, `/releves` : GET (collection, item), POST, PUT, DELETE. Filtre `?compteur=/compteurs/{id}`. Pas de pagination.
+- Compteur : `parent` (IRI d'un compteur principal ou `null`) en fait un divisionnaire ; un seul niveau, compteurs postpayés seulement ; omis dans un PUT, il reste inchangé. À l'import : `parentId`.
 - `/parametres/1` : GET, PUT (une ligne par utilisateur, créée au premier PUT).
 - Ressource d'un autre utilisateur : 404. Rattacher une ressource au compteur d'un autre : 422.
 - `id` déjà pris (chez le même utilisateur) : 409. Id du corps différent de l'URL (PUT) : 422.
