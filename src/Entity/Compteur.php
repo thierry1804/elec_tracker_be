@@ -57,6 +57,11 @@ class Compteur implements OwnedInterface
     #[Assert\Choice(choices: self::MODES, message: 'Le mode doit être "prepaye" ou "postpaye".')]
     private string $mode = 'prepaye';
 
+    /** Compteur principal dont celui-ci est un divisionnaire. Supprimer le principal détache, sans rien effacer d'autre. */
+    #[ORM\ManyToOne(targetEntity: Compteur::class)]
+    #[ORM\JoinColumn(name: 'parent_pk', referencedColumnName: 'pk', nullable: true, onDelete: 'SET NULL')]
+    private ?Compteur $parent = null;
+
     #[Ignore]
     public function getPk(): ?int
     {
@@ -108,6 +113,18 @@ class Compteur implements OwnedInterface
     public function setMode(string $mode): static
     {
         $this->mode = $mode;
+
+        return $this;
+    }
+
+    public function getParent(): ?Compteur
+    {
+        return $this->parent;
+    }
+
+    public function setParent(?Compteur $parent): static
+    {
+        $this->parent = $parent;
 
         return $this;
     }

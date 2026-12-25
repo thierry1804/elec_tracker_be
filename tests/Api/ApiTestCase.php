@@ -23,8 +23,12 @@ abstract class ApiTestCase extends WebTestCase
         $em = static::getContainer()->get('doctrine.orm.entity_manager');
         $tool = new SchemaTool($em);
         $metadata = $em->getMetadataFactory()->getAllMetadata();
+        // Clés étrangères coupées le temps de recréer le schéma : DBAL peut supprimer une table avant celles qui la
+        // référencent, et SchemaTool ignore alors l'échec du DROP suivant.
+        $em->getConnection()->executeStatement('PRAGMA foreign_keys = OFF');
         $tool->dropSchema($metadata);
         $tool->createSchema($metadata);
+        $em->getConnection()->executeStatement('PRAGMA foreign_keys = ON');
         $em->clear();
 
         $this->actAs('alice@example.com');

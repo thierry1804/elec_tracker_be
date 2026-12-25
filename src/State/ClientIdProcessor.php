@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\Put;
 use ApiPlatform\State\ProcessorInterface;
 use App\Account\AccountContext;
 use App\Billing\PlanPolicy;
+use App\Compteur\Rattachement;
 use App\Entity\Compteur;
 use App\Entity\OwnedInterface;
 use App\Entity\User;
@@ -56,6 +57,13 @@ final class ClientIdProcessor implements ProcessorInterface
         }
         if ($operation instanceof Put && ($uriVariables['id'] ?? null) !== $data->getId()) {
             throw new UnprocessableEntityHttpException("L'id du corps doit être identique à celui de l'URL.");
+        }
+        if ($data instanceof Compteur) {
+            // Un compteur pas encore enregistré ne peut pas avoir de divisionnaires.
+            $aDesDivisionnaires = null !== $data->getPk() && $this->em->getRepository(Compteur::class)->count(['parent' => $data]) > 0;
+            if (null !== $erreur = Rattachement::erreur($data, $aDesDivisionnaires)) {
+                throw new UnprocessableEntityHttpException($erreur);
+            }
         }
 
         try {
